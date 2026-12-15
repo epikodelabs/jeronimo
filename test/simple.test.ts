@@ -64,6 +64,7 @@ interface Shape {
   readonly header: Uint8Array;
   encode: GeneratedEncoder | null;
   encodeMany: GeneratedManyEncoder | null;
+  uses: number;
 }
 
 const shapeCache = new Map<string, Shape>();
@@ -109,9 +110,7 @@ function buildShape(keys: readonly string[], types: readonly number[]): Shape {
     header[p++] = 0;
   }
   header[p] = 0;
-  const shape: Shape = { keys: [...keys], types: [...types], header, encode: null, encodeMany: null };
-  shape.encode = compileEncoder(shape);
-  return shape;
+  return { keys: [...keys], types: [...types], header, encode: null, encodeMany: null, uses: 0 };
 }
 
 function shapeSignature(keys: readonly string[], types: readonly number[]): string {
@@ -132,6 +131,13 @@ function getShapeWithTypes(keys: readonly string[], types: readonly number[]): S
       if (oldest !== undefined) shapeCache.delete(oldest);
     }
     shapeCache.set(signature, shape);
+  }
+  // Avoid compiling a specialized function for one-off layouts. The generic
+  // writer is cheaper for cold schemas; specialize only after reuse.
+  shape.uses++;
+  if (shape.uses === 2 && shape.encode === null &&
+      !shape.types.some((type) => type === T.OBJECT || type === T.ARRAY)) {
+    shape.encode = compileEncoder(shape);
   }
   lastShape = shape;
   return shape;
@@ -328,6 +334,24 @@ function writeObject(value: Record<string, unknown>): void {
 
 function writeArray(value: readonly unknown[]): void {
   if (value.length > MAX_COLLECTION_LENGTH) throw new RangeError('Collection length exceeds limit');
+  if (value.length > 0 && value.every((item) =>
+    item === null || (typeof item !== 'object'))) {
+    const types = value.map(valueType);
+    let type = types[0]!;
+    const compatible = types.every((itemType) => {
+      if (itemType === type) return true;
+      if ((itemType === T.I32 || itemType === T.F64) && (type === T.I32 || type === T.F64)) {
+        type = T.F64; return true;
+      }
+      return false;
+    });
+    if (compatible) {
+      writeRaw(Uint8Array.of(3, type));
+      ensure(4); state.dv.setUint32(state.pos, value.length, true); state.pos += 4;
+      for (const item of value) writeValue(item, type);
+      return;
+    }
+  }
   const allObjects = value.length > 0 && value.every((item) =>
     item !== null && typeof item === 'object' && !Array.isArray(item));
   if (allObjects) {
@@ -384,7 +408,7 @@ function writeValue(value: unknown, type: number): void {
   state.pos = start + 2 + written;
 }
 /**
- * Encodes a flat object. The returned view aliases an internal reusable buffer
+ * Encodes an object, recursively supporting nested objects and arrays. The returned view aliases an internal reusable buffer
  * and is valid until the next encodeSimple() call; copy it to retain it.
  */
 export function encodeSimple(value: Record<string, unknown>): Uint8Array {
@@ -397,6 +421,9 @@ export function encodeSimple(value: Record<string, unknown>): Uint8Array {
   }
   const keys = Object.keys(value);
   const shape = getShape(value, keys);
+  if (shape.encode !== null && shape.encode(value)) {
+    return state.buf.subarray(0, state.pos);
+  }
   if (shape.types.some((type) => type === T.OBJECT || type === T.ARRAY)) {
     state.pos = 0; writeRaw(shape.header); writeObjectPayload(value, shape.keys, shape.types);
     return state.buf.subarray(0, state.pos);
@@ -453,12 +480,11 @@ export function encodeSimpleMany(values: readonly Record<string, unknown>[]): Ui
       writeRaw(shape.header); ensure(4); state.dv.setUint32(state.pos, values.length, true); state.pos += 4;
       for (const row of values) writeObjectPayload(row, schema.keys, schema.types);
     }
-  } else if (schema && schema.types.every((type) => type === T.OBJECT)) {
-    writeRaw(Uint8Array.of(0)); ensure(4); state.dv.setUint32(state.pos, values.length, true); state.pos += 4;
-    for (const row of values) writeObject(row);
   } else {
-    writeRaw(Uint8Array.of(0)); ensure(4); state.dv.setUint32(state.pos, values.length, true); state.pos += 4;
-    for (const row of values) writeObject(row);
+    // Keep the many-frame API distinct from an empty-schema primitive frame,
+    // then reuse the recursive object-array format (shared or per-row header).
+    writeRaw(Uint8Array.of(0, 0xfe));
+    writeArray(values);
   }
   return state.buf.subarray(0, state.pos);
 }
@@ -487,6 +513,17 @@ function headerEnd(u8: Uint8Array): number {
     if (p >= length) throw new Error('Unterminated field name');
     p++;
   }
+}
+
+function headerHasComposite(u8: Uint8Array, end: number): boolean {
+  let p = 0;
+  while (p < end - 1) {
+    const type = u8[p++]!;
+    if (type === T.OBJECT || type === T.ARRAY) return true;
+    while (p < end && u8[p] !== 0) p++;
+    p++;
+  }
+  return false;
 }
 
 function parseHeader(u8: Uint8Array, end: number): HeaderField[] {
@@ -554,6 +591,16 @@ function readObjectAt(dv: DataView, u8: Uint8Array, cursor: { p: number }): Reco
 function readArrayAt(dv: DataView, u8: Uint8Array, cursor: { p: number }): unknown[] {
   if (cursor.p >= dv.byteLength) throw new Error('Truncated array kind');
   const kind = u8[cursor.p++]!;
+  if (kind === 3) {
+    if (cursor.p >= dv.byteLength) throw new Error('Truncated primitive array type');
+    const type = u8[cursor.p++]!;
+    if (type < T.BOOL || type > T.STR) throw new Error(`Unknown primitive array type: ${type}`);
+    const count = readU32(dv, cursor.p); cursor.p += 4;
+    if (count > MAX_COLLECTION_LENGTH) throw new Error('Collection length exceeds limit');
+    const out: unknown[] = new Array(count);
+    for (let i = 0; i < count; i++) out[i] = readPrimitive(dv, u8, type, cursor);
+    return out;
+  }
   if (kind === 1) {
     const end = cursor.p + headerEnd(u8.subarray(cursor.p));
     const fields = parseHeader(u8.subarray(cursor.p, end), end - cursor.p); cursor.p = end;
@@ -820,8 +867,7 @@ function resolveDecoder(u8: Uint8Array): CompiledDecoder {
 export function decodeSimple(input: Uint8Array | ArrayBuffer): Record<string, unknown> {
   const u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
   const end = headerEnd(u8);
-  const fields = parseHeader(u8, end);
-  if (fields.some((field) => field.type === T.OBJECT || field.type === T.ARRAY)) return decodeRecursive(u8);
+  if (headerHasComposite(u8, end)) return decodeRecursive(u8);
   const cached = lastDecoder;
   const decoder = cached !== null && matchesLastHeader(u8, cached) ? cached : resolveDecoder(u8);
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -855,13 +901,14 @@ export function decodeSimpleMany(input: Uint8Array | ArrayBuffer): Record<string
   const cached = lastManyDecoder;
   const decoder = cached !== null && matchesLastHeader(u8, cached) ? cached : resolveManyDecoder(u8);
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  if (decoder.headerLength === 1) {
-    let p = 1; const count = readU32(dv, p); p += 4;
-    if (count > MAX_COLLECTION_LENGTH) throw new Error('Collection length exceeds limit');
-    const cursor = { p }; const out: Record<string, unknown>[] = new Array(count);
-    for (let i = 0; i < count; i++) out[i] = readObjectAt(dv, u8, cursor);
+  if (decoder.headerLength === 1 && u8.byteLength > 1 && u8[1] === 0xfe) {
+    const cursor = { p: 2 };
+    const out = readArrayAt(dv, u8, cursor);
     if (cursor.p !== dv.byteLength) throw new Error('Unexpected trailing bytes');
-    return out;
+    if (!out.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))) {
+      throw new Error('Collection frame does not contain objects');
+    }
+    return out as Record<string, unknown>[];
   }
   return decoder.decodeMany(dv, u8, utf8Decoder);
 }
@@ -936,6 +983,16 @@ describe('simple schema-header encoder', () => {
     };
 
     expect(decodeSimple(encodeSimple(payload))).toEqual(payload);
+
+    const heterogeneous = [
+      { id: 1, name: 'Ada' },
+      { name: 'Grace', active: true },
+      { id: 3, name: 'Linus', score: 9.5 },
+    ];
+    expect(decodeSimple(encodeSimple({ heterogeneous }))).toEqual({ heterogeneous });
+    expect(decodeSimple(encodeSimple({ mixed: [{ value: 1 }, { value: 'two' }] }))).toEqual({
+      mixed: [{ value: 1 }, { value: 'two' }],
+    });
   });
 
   it('keeps rejecting unsupported scalar values and NUL field names on encode', () => {
@@ -1036,6 +1093,7 @@ describe('simple schema-header encoder', () => {
     expect(Object.keys(decodeSimpleMany(frame)[0]!)).toEqual(['id', 'score', 'active', 'label']);
 
     expect(decodeSimpleMany(encodeSimpleMany([]))).toEqual([]);
+    expect(decodeSimpleMany(encodeSimpleMany([{}, {}]))).toEqual([{}, {}]);
 
     expect(decodeSimpleMany(encodeSimpleMany([{ a: 1 }, { a: 'x' }]))).toEqual([{ a: 1 }, { a: 'x' }]);
     expect(decodeSimpleMany(encodeSimpleMany([{ a: 1 }, { b: 1 }]))).toEqual([{ a: 1 }, { b: 1 }]);
