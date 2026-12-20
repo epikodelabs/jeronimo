@@ -3,16 +3,9 @@
 import {
   BinaryCodecError,
   decode,
-  decodeMany,
   decodeFast,
-  decodeFastMany,
   encode,
-  encodeMany,
-  encodeManyTo,
   encodeFast,
-  encodeFastMany,
-  encodeTo,
-  Writer,
 } from '../src/index.js';
 
 describe('supported value round-trip guarantees', () => {
@@ -34,7 +27,7 @@ describe('supported value round-trip guarantees', () => {
       }
     }
     const rows = [{ v: 1 }, { v: 1.5 }, { v: -0 }, { v: Number.NaN }, { v: 2 ** 40 }];
-    const outRows = decodeMany<{ v: number }>(encodeMany(rows));
+    const outRows = decode<{ v: number }[]>(encode(rows));
     expect(Object.is(outRows[2]!.v, -0)).toBe(true);
     expect(Number.isNaN(outRows[3]!.v)).toBe(true);
     expect(outRows[4]!.v).toBe(2 ** 40);
@@ -245,18 +238,16 @@ describe('supported value round-trip guarantees', () => {
     };
     expect([...encode(complete)]).toEqual([...encodeFast(complete)]);
     const encoded = encode(complete);
-    expect(decode<typeof complete>(encoded, { limits: {} })).toEqual(decode<typeof complete>(encoded));
-    expect(decode<typeof complete>(encodeTo(complete, new Writer()))).toEqual(decode<typeof complete>(encoded));
+    expect(decode<typeof complete>(encode(complete, { limits: {} }))).toEqual(decode<typeof complete>(encoded));
 
     const rows = [complete, { a: 1 }, { a: null }, {}];
-    const frame = encodeMany(rows);
-    expect([...new Uint8Array(frame)]).toEqual([...encodeFastMany(rows)]);
-    expect(decodeMany<typeof complete>(frame, { limits: {} })).toEqual(decodeMany<typeof complete>(frame));
-    expect(decodeMany<typeof complete>(encodeManyTo(rows, new Writer()))).toEqual(decodeMany<typeof complete>(frame));
-    expect(decodeFastMany(encodeFastMany(rows))).toEqual(decodeMany(frame));
+    const frame = encode(rows);
+    expect([...frame]).toEqual([...encodeFast(rows)]);
+    expect(decode<typeof complete[]>(encode(rows, { limits: {} }))).toEqual(decode<typeof complete[]>(frame));
+    expect(decodeFast<typeof complete[]>(encodeFast(rows))).toEqual(decode<typeof complete[]>(frame));
 
     for (const bad of [{ maxBytes: Number.NaN }, { maxDepth: -1 }, { maxCollectionLength: Infinity }, { maxStringBytes: 1.5 }, { maxFields: Number.NaN }]) {
-      expect(() => decode(encoded, { limits: bad })).toThrowError(BinaryCodecError);
+      expect(() => encode(complete, { limits: bad })).toThrowError(BinaryCodecError);
     }
   });
 });

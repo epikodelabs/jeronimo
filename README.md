@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Dependency-free, self-describing binary format for JavaScript objects and collections.</strong>
+  <strong>Dependency-free, self-describing binary format for JavaScript objects and arrays.</strong>
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 
 # Jargon
 
-Jargon encodes JavaScript objects and collections into compact binary frames. Every frame carries its own field names and value types — no schema, registry, or shared configuration needed. It has no runtime dependencies and supports richer values than JSON, including `BigInt`, `Date`, `Map`, `Set`, symbols, `null`, `undefined`, and typed arrays.
+Jargon encodes JavaScript objects and arrays into compact binary frames. Every frame carries its own field names and value types — no schema, registry, or shared configuration needed. It has no runtime dependencies and supports richer values than JSON, including `BigInt`, `Date`, `Map`, `Set`, symbols, `null`, `undefined`, and typed arrays.
 
 ## Installation
 
@@ -30,15 +30,14 @@ Requires a modern ESM runtime (Node.js 18+ or a current browser).
 ## Quick start
 
 ```ts
-import { encode, decode, encodeMany, decodeMany } from '@epikodelabs/jargon';
+import { encode, decode } from '@epikodelabs/jargon';
 
 type User = { id: number; name: string; active: boolean };
 
 const user: User = { id: 42, name: 'Alice', active: true };
 const decoded = decode<User>(encode(user));   // Uint8Array in, object out
-
-const frame = encodeMany([user, { id: 7, name: 'Bob', active: false }]); // ArrayBuffer
-const rows = decodeMany<User>(frame);
+const list = decode<number[]>(encode([1, 2, 3])); // root arrays are supported too
+const rows = decode<User[]>(encode([user, { id: 7, name: 'Bob', active: false }]));
 ```
 
 Rich values require no extra setup:
@@ -60,14 +59,10 @@ const restored = decode<typeof payload>(encode(payload));
 
 | Function | Returns | Description |
 | --- | --- | --- |
-| `encode(value, options?)` | `Uint8Array` | Encode a single object |
-| `decode<T>(input, options?)` | `T` | Decode a single object |
-| `encodeMany(values, options?)` | `ArrayBuffer` | Encode a collection |
-| `decodeMany<T>(input, options?)` | `T[]` | Decode a collection |
-| `encodeTo(value, writer, options?)` | `Uint8Array` | Encode into a `Writer` view |
-| `encodeManyTo(values, writer, options?)` | `Uint8Array` | Encode a collection into a `Writer` view |
+| `encode(value, options?)` | `Uint8Array` | Encode a single object or root array |
+| `decode<T>(input)` | `T` | Decode a single object or root array |
 
-`decode` / `decodeMany` accept `Uint8Array` or `ArrayBuffer`. `mode?: 'tuples' | 'columns'` is accepted for compatibility (frames are always row-oriented); `omitFieldNames` is rejected.
+`decode` accepts `Uint8Array` or `ArrayBuffer`. `encode` accepts a plain object or root array; `decode` returns the matching value. `omitFieldNames` is rejected. `options.limits` enforces `EncodeLimits` during encoding. See [specs/Jargon Wire Format Specification (v1).md](<specs/Jargon Wire Format Specification (v1).md>) for the wire format.
 
 ## Supported values and round-trip guarantees
 
@@ -83,33 +78,38 @@ const restored = decode<typeof payload>(encode(payload));
 | `Map` / `Set` | Insertion order and all supported entries preserved; object/array keys decode as new equivalent objects. |
 | Typed arrays | All 11 standard types preserve exact type, length, and bytes; offset views decode as dense zero-offset little-endian arrays; max 1,000,000 elements. |
 | Objects | Own enumerable string keys/values in order; decoded as plain objects (prototype and non-enumerable properties are lost); own `__proto__` is safe; inherited properties ignored; getter reentrancy is isolated and type/prototype drift is rejected. |
-| Arrays | Order and values preserved; sparse holes decode as `undefined`; nested, homogeneous, heterogeneous, and empty arrays supported; max 1,000,000 elements. |
+| Arrays | Order and values preserved; sparse holes decode as `undefined`; nested, homogeneous, heterogeneous, and empty arrays supported; arrays are accepted as root values by `encode` / `decode` and `encodeFast` / `decodeFast`; max 1,000,000 elements. |
 | Cyclic / deep / limits | Cycles and nesting beyond 512 levels throw `RangeError`; max 4,096 fields per object; empty objects, arrays, `Map`s, `Set`s, strings, and typed arrays round-trip. |
 
 Not supported or lossy:
 
 - Functions throw `Unsupported value type`; passing a root `Date`, `Map`, `Set`, or typed array to `encode` / `encodeFast` throws `TypeError`.
 - `ArrayBuffer`, `DataView`, and weak collections (`WeakMap`, `WeakSet`, `WeakRef`) encode as ordinary objects; cross-realm built-ins are treated as generic objects.
-- Malformed frames (truncation, trailing bytes, duplicate/unknown fields, invalid UTF-8, non-canonical encodings, malformed collections) are rejected.
+- Malformed frames (truncation, trailing bytes, duplicate/unknown fields, invalid UTF-8, non-canonical encodings) are rejected.
 
-## Performance
-
-### Cross-format comparison
-
-Measured with [scripts/bench-formats.mjs](scripts/bench-formats.mjs) (`npm run bench:formats`): median of three independent runs (each median of 7 rounds after 40 ms warmup) on Node v22.22.3, win32 x64. Fixtures are flat objects with alternating boolean, integer, float, and string fields (6 and 30 fields). Values are local, hardware-dependent, and fluctuate between runs.
+## Cloning objects
 
 **Round trip** (`Jargon` = encode + decode, `JSON` = `JSON.stringify` + `JSON.parse`, `Structured Clone` = `structuredClone(value)`):
 
 | Format | 6 fields round trips/s | 30 fields round trips/s |
 | --- | ---: | ---: |
 | Jargon | 2,059,591 | 298,312 |
-| MessagePack | 199,277 | 49,031 |
-| CBOR | 458,001 | 67,767 |
-| BSON | 368,976 | 76,586 |
-| FlexBuffers | 53,894 | 12,274 |
-| Amazon Ion (binary) | 15,903 | 4,064 |
 | JSON | 665,572 | 128,419 |
 | Structured Clone | 323,081 | 102,260 |
+
+`decode(encode(value))` returns an independent deep clone of any supported object or array, so Jargon can be used for deep cloning as well as serialization:
+
+```ts
+const clone = decode<typeof value>(encode(value));
+```
+
+Nested objects, arrays, `Map`s, `Set`s, `Date`s, `BigInt`s, and typed arrays are reconstructed without sharing mutable references with the original. Cloning follows the round-trip guarantees above: prototypes and non-enumerable properties are not preserved, local symbols decode as new symbols with the same description, symbol-keyed properties are not serialized, functions are rejected, and cyclic values throw `RangeError`.
+
+## Performance
+
+### Cross-format comparison
+
+Measured with [scripts/bench-formats.mjs](scripts/bench-formats.mjs) (`npm run bench:formats`): median of three independent runs (each median of 7 rounds after 40 ms warmup) on Node v22.22.3, win32 x64. Fixtures are flat objects with alternating boolean, integer, float, and string fields (6 and 30 fields). Values are local, hardware-dependent, and fluctuate between runs.
 
 **Codec comparison:**
 
@@ -125,12 +125,12 @@ Measured with [scripts/bench-formats.mjs](scripts/bench-formats.mjs) (`npm run b
 
 Among the schema-less, non-native JavaScript codecs measured here, Jargon is fastest for encode, decode, and round trip at both 6 and 30 fields. For the full 40-workload Jargon-vs-JSON suite, run `npm run bench`. Jargon and JSON differ semantically for values such as `-0`, `NaN`, `Infinity`, typed arrays, or unsupported types; benchmark fixtures use compatible values.
 
-## Decode limits and safety
+## Encode limits and safety
 
-Pass `limits` to `decode` / `decodeMany` for untrusted input:
+Pass `limits` to `encode` to enforce size, depth, field-count, and collection ceilings when producing frames:
 
 ```ts
-decode(bytes, { limits: { maxBytes: 1024 * 1024, maxDepth: 32, maxCollectionLength: 10_000 } });
+encode(value, { limits: { maxBytes: 1024 * 1024, maxDepth: 32, maxCollectionLength: 10_000 } });
 ```
 
 | Limit | Default |
@@ -138,14 +138,13 @@ decode(bytes, { limits: { maxBytes: 1024 * 1024, maxDepth: 32, maxCollectionLeng
 | `maxBytes` | 64 MiB |
 | `maxDepth` | 128 |
 | `maxCollectionLength` | 1,000,000 |
-| `maxStringBytes` | 16 MiB |
+| `maxStringBytes` | 65,535 bytes |
 | `maxFields` | 4096 |
 
-Invalid limits throw `BinaryCodecError` before parsing. With limits supplied, validation rejects malformed frames and collection amplification before allocation; without limits the fast path skips that prepass while fixed format caps still apply.
+Invalid limits throw `BinaryCodecError` before encoding. When `limits` is supplied, the encoded frame is validated against those bounds before returning; when omitted, fixed format caps still apply. `decode` always enforces the fixed format caps and count/input-size checks.
 
 ## Advanced
 
-- `encodeFast`, `encodeFastMany` — encode into reusable internal buffers and return views; copy (e.g. `.slice()`) before keeping results across later calls.
-- `decodeFast`, `decodeFastMany` — decode without the limits prepass.
-- `Writer`, `Reader` — independent general-purpose binary primitives; they do not use the object-frame format.
-- `BinaryCodecError`, `DecodeLimits`, `defaultDecodeLimits` — error and limit types.
+- `encodeFast` — encode into a reusable internal buffer and return a view; copy (e.g. `.slice()`) before keeping results across later calls.
+- `decodeFast` — low-level alias for decoding frames.
+- `BinaryCodecError`, `EncodeLimits`, `defaultEncodeLimits` — error and limit types.

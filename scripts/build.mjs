@@ -8,14 +8,14 @@ import { rollup } from 'rollup';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(root, 'dist', 'jargon');
 
-const DECLARATION_ORDER = ['errors.d.ts', 'reader.d.ts', 'writer.d.ts', 'codec.d.ts', 'index.d.ts'];
+const DECLARATION_ORDER = ['codec.d.ts', 'index.d.ts'];
 
 function cleanDeclaration(text) {
   return text
     .replace(/^\/\/# sourceMappingURL=.*$/gm, '')
     .replace(/^import .* from '\.\/.*';?\s*$/gm, '')
     .replace(/^export \{.*\} from '\.\/.*';?\s*$/gm, '')
-    .replace(/^export \{ BinaryCodecError, type DecodeLimits, defaultDecodeLimits \};\s*$/gm, '')
+    .replace(/^export \{ BinaryCodecError \};\s*$/gm, '')
     .replace(/^export /gm, '')
     .trim();
 }
@@ -46,16 +46,14 @@ try {
     await bundle.close();
   }
 
-  const declarationParts = [];
-  for (const file of DECLARATION_ORDER) {
-    const text = await fs.readFile(path.join(tempDir, file), 'utf8');
-    declarationParts.push(cleanDeclaration(text));
-  }
+  const declarationParts = await Promise.all(
+    DECLARATION_ORDER.map(async (file) => cleanDeclaration(await fs.readFile(path.join(tempDir, file), 'utf8'))),
+  );
   const declarations = [
     ...declarationParts,
     '',
-    'export { BinaryCodecError, defaultDecodeLimits, encodeTo, encode, decode, encodeManyTo, encodeMany, decodeMany, Writer, Reader, encodeFast, decodeFast, encodeFastMany, decodeFastMany };',
-    'export type { DecodeLimits, CollectionMode, EncodeOptions, EncodeManyOptions };',
+    'export { BinaryCodecError, defaultEncodeLimits, encode, decode, encodeFast, decodeFast };',
+    'export type { EncodeLimits, EncodeOptions };',
     '',
   ].join('\n');
   await fs.writeFile(path.join(distDir, 'index.d.ts'), declarations);

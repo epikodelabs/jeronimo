@@ -21,7 +21,7 @@ function indexOfBytes(haystack: ArrayBuffer | Uint8Array, needle: string, from =
 function containsBytes(haystack: ArrayBuffer | Uint8Array, needle: string): boolean {
   return indexOfBytes(haystack, needle) !== -1;
 }
-import { decode, decodeMany, decodeFast, decodeFastMany, encode, encodeMany, encodeFast, encodeFastMany } from '../src/index.js';
+import { decode, decodeFast, encode, encodeFast } from '../src/index.js';
 
 type User = { id: number; name: string; active: boolean; extra?: unknown };
 
@@ -35,9 +35,9 @@ describe('binary object codec', () => {
     expect(decode(encodeFast(value))).toEqual(value);
 
     const rows = [{ id: 1, name: 'A', active: true }, { id: 2, name: 'B', active: false }];
-    const frame = encodeMany(rows);
-    expect(decodeFastMany(new Uint8Array(frame))).toEqual(rows);
-    expect(decodeMany(encodeFastMany(rows))).toEqual(rows);
+    const frame = encodeFast(rows);
+    expect(decodeFast<Record<string, unknown>[]>(frame)).toEqual(rows);
+    expect(decodeFast<Record<string, unknown>[]>(encodeFast(rows))).toEqual(rows);
   });
   it('round-trips nested values and arrays', () => {
     const input = { numbers: [NaN, Infinity, -Infinity, -0], list: [1, 'x', false], nested: { ok: true, text: 'héllo' } };
@@ -49,16 +49,52 @@ describe('binary object codec', () => {
     expect(output.numbers[2]).toBe(-Infinity);
     expect(Object.is(output.numbers[3], -0)).toBe(true);
   });
-  it('round-trips collections in tuple mode', () => {
-    const input = [{ id: 1, name: 'A', active: true }, { id: 2, name: 'B', active: false }];
-    expect(decodeMany<User>(encodeMany(input, { mode: 'tuples' }))).toEqual(input);
+  it('deep-clones supported values without sharing references', () => {
+    const source = {
+      nested: { list: [1, 2] },
+      map: new Map([['k', { v: 1 }]]),
+      set: new Set([1, 2]),
+      date: new Date(123),
+      bytes: new Uint8Array([1, 2, 3]),
+      big: 123n,
+    };
+    const clone = decode<typeof source>(encode(source));
+    expect(clone).toEqual(source);
+    expect(clone).not.toBe(source);
+    expect(clone.nested).not.toBe(source.nested);
+    expect(clone.nested.list).not.toBe(source.nested.list);
+    expect(clone.map).not.toBe(source.map);
+    expect(clone.map.get('k')).not.toBe(source.map.get('k'));
+    expect(clone.set).not.toBe(source.set);
+    expect(clone.date).not.toBe(source.date);
+    expect(clone.bytes).not.toBe(source.bytes);
+    clone.nested.list.push(3);
+    clone.map.get('k')!.v = 9;
+    expect(source.nested.list).toEqual([1, 2]);
+    expect(source.map.get('k')!.v).toBe(1);
   });
-  it('round-trips collections in column mode', () => {
-    const input = [{ id: 1, name: 'A', active: true }, { id: 2, name: 'B', active: false }];
-    expect(decodeMany<User>(encodeMany(input, { mode: 'columns' }))).toEqual(input);
-  });
-  it('supports empty collections in column mode', () => {
-    expect(decodeMany<User>(encodeMany([], { mode: 'columns' }))).toEqual([]);
+  it('round-trips root arrays', () => {
+    const sparse = new Array(3);
+    sparse[0] = 'a';
+    sparse[2] = 'c';
+    const samples: unknown[][] = [
+      [],
+      [1, 2, 3],
+      ['a', 'b'],
+      [true, false],
+      [1, 2.5, -0, NaN, Infinity],
+      [null, undefined, 2n, Symbol.for('s'), new Date(0), new Map([['k', 1]]), new Set([1n])],
+      [1, 'x', false, null, undefined, { nested: [1, 2] }],
+      [{ id: 1, name: 'A' }, { id: 2, name: 'B' }],
+      [{ id: 1 }, { name: 'B' }],
+      [{}, {}],
+      [[1, 2], [3]],
+      sparse,
+    ];
+    for (const sample of samples) {
+      expect(decode(encode(sample))).toEqual(sample);
+      expect(decode<unknown[]>(encodeFast(sample))).toEqual(sample);
+    }
   });
   it('rejects truncated data', () => {
     const bytes = new Uint8Array(encode({ x: 1 }));
@@ -183,20 +219,16 @@ describe('binary object codec', () => {
       expect(Object.getPrototypeOf(output)).toBe(Object.prototype);
     });
     it('keeps decoded rows safe from prototype pollution', () => {
-      // Fast many frame: header [I32]["__proto__"][0][0], count 1, int32 value 3.
-      const frame = new Uint8Array([
-        2, 0x5f, 0x5f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x5f, 0x5f, 0, 0,
-        1, 0, 0, 0,
-        3, 0, 0, 0,
-      ]);
-      const out = decodeMany<Record<string, unknown>>(frame);
+      const row: Record<string, unknown> = {};
+      Object.defineProperty(row, '__proto__', { value: 3, enumerable: true, configurable: true, writable: true });
+      const out = decodeFast<Array<Record<string, unknown>>>(encodeFast([row]));
       expect(Object.getPrototypeOf(out[0])).toBe(Object.prototype);
       expect(Object.hasOwn(out[0]!, '__proto__')).toBe(true);
       expect(out[0]!['__proto__']).toBe(3);
     });
-    it('round-trips collections with inferred fields when the first row is missing keys', () => {
+    it('round-trips arrays with inferred fields when the first row is missing keys', () => {
       const input: Record<string, unknown>[] = [{ a: 1, b: 'x' }, { a: 2 }];
-      expect(decodeMany(encodeMany(input, { mode: 'columns' }))).toEqual(input);
+      expect(decodeFast<Record<string, unknown>[]>(encodeFast(input))).toEqual(input);
     });
     it('rejects unknown header field types', () => {
       expect(() => decode(new Uint8Array([15, 0x61, 0, 0]))).toThrowError(/Unknown field type/);
@@ -209,7 +241,7 @@ describe('binary object codec', () => {
       expect(() => encode(input, { omitFieldNames: true })).toThrowError(/not supported/);
     });
 
-    it('round-trips homogeneous and mixed columns in TypedColumns mode', () => {
+    it('round-trips homogeneous and mixed rows through root arrays', () => {
       const rows = Array.from({ length: 13 }, (_, i) => ({
         id: i - 5,
         flag: i % 2 === 0,
@@ -217,8 +249,8 @@ describe('binary object codec', () => {
         label: i % 3 === 0 ? `item-${i}` : `café-${i}`,
         mixed: i % 2 === 0 ? i : `s-${i}`,
       }));
-      const bytes = encodeMany(rows, { mode: 'columns' });
-      const out = decodeMany(bytes);
+      const bytes = encodeFast(rows);
+      const out = decodeFast<Array<Record<string, unknown>>>(bytes);
       expect(out).toHaveSize(rows.length);
       for (let i = 0; i < rows.length; i++) {
         expect(out[i]!.id).toBe(rows[i]!.id);
@@ -239,24 +271,6 @@ describe('binary object codec', () => {
         if (Number.isNaN(samples[i])) expect(Number.isNaN(out.samples[i])).toBe(true);
         else expect(out.samples[i]).toBe(samples[i]);
       }
-    });
-
-    it('supports zero-copy encodeTo and encodeManyTo with reusable Writer', async () => {
-      const { encodeTo, encodeManyTo, Writer } = await import('../src/index.js');
-      const writer = new Writer();
-      const input: User = { id: 9, name: 'Grace', active: true };
-      const view = encodeTo(input, writer);
-      expect(decode<User>(view)).toEqual(input);
-
-      writer.reset();
-      const list: User[] = [
-        { id: 1, name: 'A', active: true },
-        { id: 2, name: 'B', active: false },
-        { id: 3, name: 'C', active: true },
-        { id: 4, name: 'D', active: false },
-      ];
-      const colView = encodeManyTo(list, writer, { mode: 'columns' });
-      expect(decodeMany<User>(colView)).toEqual(list);
     });
 
     it('encodes recursive [header][data] structs and homogeneous arrays by default with heterogeneous fallback', () => {
@@ -299,7 +313,7 @@ describe('binary object codec', () => {
       expect(decode(encode(payload))).toEqual(payload);
     });
 
-    it('preserves negative zero in scalars, arrays, and typed columns', () => {
+    it('preserves negative zero in scalars, arrays, and collection rows', () => {
       const payload = { scalar: -0, list: [1, -0], mixed: [-0, 1.5] };
       const out = decode<{ scalar: number; list: number[]; mixed: number[] }>(encode(payload));
       expect(Object.is(out.scalar, -0)).toBe(true);
@@ -307,29 +321,27 @@ describe('binary object codec', () => {
       expect(Object.is(out.mixed[0], -0)).toBe(true);
 
       const rows = Array.from({ length: 5 }, (_, i) => ({ id: i, score: i === 1 ? -0 : i }));
-      const colOut = decodeMany<{ id: number; score: number }>(
-        encodeMany(rows, { mode: 'columns' }),
-      );
+      const colOut = decodeFast<Array<{ id: number; score: number }>>(encodeFast(rows));
       expect(Object.is(colOut[1]!.score, -0)).toBe(true);
     });
 
-    it('enforces decode limits even when header caches were warmed', () => {
-      const bytes = encode({ aa: 1, bb: 2, cc: 3 });
-      decode(bytes);
-      expect(() => decode(bytes, { limits: { maxFields: 2 } })).toThrowError(/maxFields/);
-      expect(() => decode(bytes, { limits: { maxCollectionLength: 2 } })).toThrowError(/limit/i);
-      expect(() => decode(bytes, { limits: { maxStringBytes: 1 } })).toThrowError(/too long/i);
+    it('enforces encode limits even when shape caches were warmed', () => {
+      const flat = { aa: 1, bb: 2, cc: 3 };
+      encode(flat);
+      expect(() => encode(flat, { limits: { maxFields: 2 } })).toThrowError(/maxFields/);
+      expect(() => encode(flat, { limits: { maxCollectionLength: 2 } })).toThrowError(/limit/i);
+      expect(() => encode(flat, { limits: { maxStringBytes: 1 } })).toThrowError(/too long/i);
 
-      const nested = encode({ o: { aa: 1, bb: 2, cc: 3 } });
-      decode(nested);
-      expect(() => decode(nested, { limits: { maxFields: 2 } })).toThrowError(/maxFields/);
-      expect(() => decode(nested, { limits: { maxCollectionLength: 2 } })).toThrowError(/limit/i);
-      expect(() => decode(nested, { limits: { maxStringBytes: 1 } })).toThrowError(/maxStringBytes/);
+      const nested = { o: { aa: 1, bb: 2, cc: 3 } };
+      encode(nested);
+      expect(() => encode(nested, { limits: { maxFields: 2 } })).toThrowError(/maxFields/);
+      expect(() => encode(nested, { limits: { maxCollectionLength: 2 } })).toThrowError(/limit/i);
+      expect(() => encode(nested, { limits: { maxStringBytes: 1 } })).toThrowError(/maxStringBytes/);
 
-      const structArray = encode({ r: [{ aa: 1, bb: 2, cc: 3 }, { aa: 4, bb: 5, cc: 6 }] });
-      decode(structArray);
-      expect(() => decode(structArray, { limits: { maxFields: 2 } })).toThrowError(/maxFields/);
-      expect(() => decode(structArray, { limits: { maxStringBytes: 1 } })).toThrowError(/maxStringBytes/);
+      const structArray = { r: [{ aa: 1, bb: 2, cc: 3 }, { aa: 4, bb: 5, cc: 6 }] };
+      encode(structArray);
+      expect(() => encode(structArray, { limits: { maxFields: 2 } })).toThrowError(/maxFields/);
+      expect(() => encode(structArray, { limits: { maxStringBytes: 1 } })).toThrowError(/maxStringBytes/);
     });
 
     it('rejects unsupported function values consistently', () => {

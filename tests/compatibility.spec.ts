@@ -1,15 +1,11 @@
 /// <reference types="jasmine" />
 
 import {
-  defaultDecodeLimits,
+  defaultEncodeLimits,
   decode,
-  decodeMany,
   decodeFast,
-  decodeFastMany,
   encode,
-  encodeMany,
   encodeFast,
-  encodeFastMany,
 } from '../src/index.js';
 
 const hex = (value: Uint8Array): string =>
@@ -28,16 +24,12 @@ const FIXTURES = {
     value: { vals: [null, true, -2, 1.5, 'x', 2n] },
     hex: '0676616c730000000600000007010102feffffff03000000000000f83f040100780900010002',
   },
+  rootArray: {
+    value: [1, 2, 3],
+    hex: '00fe030203000000010000000200000003000000',
+  },
   extended: {
     hex: '076e696c0008756e6465660009626967000a73796d000b64617465000c6d6170000d736574000e74797065640000000800ab54a98ceb1f0ad202010073000000000000000001000000040100610201000000010000000900010002040400000003000400',
-  },
-  collection: {
-    rows: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }],
-    hex: '02696400046e616d650000020000000100000001004102000000010042',
-  },
-  emptyCollection: {
-    rows: [],
-    hex: '0000000000',
   },
 };
 
@@ -45,8 +37,7 @@ describe('wire-format compatibility v1', () => {
   it('encodes v1 fixtures byte-for-byte', () => {
     expect(hex(encodeFast(FIXTURES.object.value))).toBe(FIXTURES.object.hex);
     expect(hex(encodeFast(FIXTURES.array.value))).toBe(FIXTURES.array.hex);
-    expect(hex(encodeFastMany(FIXTURES.collection.rows))).toBe(FIXTURES.collection.hex);
-    expect(hex(encodeFastMany(FIXTURES.emptyCollection.rows))).toBe(FIXTURES.emptyCollection.hex);
+    expect(hex(encodeFast(FIXTURES.rootArray.value))).toBe(FIXTURES.rootArray.hex);
 
     const extendedValue = {
       nil: null,
@@ -65,8 +56,7 @@ describe('wire-format compatibility v1', () => {
     for (let pass = 0; pass < 3; pass++) {
       expect(decodeFast(fromHex(FIXTURES.object.hex))).toEqual(FIXTURES.object.value);
       expect(decodeFast(fromHex(FIXTURES.array.hex))).toEqual(FIXTURES.array.value);
-      expect(decodeFastMany(fromHex(FIXTURES.collection.hex))).toEqual(FIXTURES.collection.rows);
-      expect(decodeFastMany(fromHex(FIXTURES.emptyCollection.hex))).toEqual([]);
+      expect(decodeFast<unknown[]>(fromHex(FIXTURES.rootArray.hex))).toEqual(FIXTURES.rootArray.value);
     }
 
     const extended = decodeFast(fromHex(FIXTURES.extended.hex)) as {
@@ -92,17 +82,18 @@ describe('wire-format compatibility v1', () => {
     expect([...extended.typed]).toEqual([3, 4]);
   });
 
-  it('keeps public API and decode-limit defaults compatible', () => {
-    expect(defaultDecodeLimits).toEqual({
+  it('keeps public API and encode-limit defaults compatible', () => {
+    expect(defaultEncodeLimits).toEqual({
       maxBytes: 67_108_864,
       maxDepth: 128,
       maxCollectionLength: 1_000_000,
-      maxStringBytes: 16_777_216,
+      maxStringBytes: 65_535,
       maxFields: 4096,
     });
     const frame = fromHex(FIXTURES.object.hex);
     expect(decode(frame)).toEqual(FIXTURES.object.value);
     expect(decode(new Uint8Array(encode(FIXTURES.object.value)).buffer)).toEqual(FIXTURES.object.value);
-    expect(decodeMany(new Uint8Array(encodeMany(FIXTURES.collection.rows)).buffer)).toEqual(FIXTURES.collection.rows);
+    const rows = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }];
+    expect(decode<typeof rows>(encode(rows))).toEqual(rows);
   });
 });

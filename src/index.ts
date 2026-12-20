@@ -1,26 +1,48 @@
-import { BinaryCodecError } from './errors.js';
-import { defaultDecodeLimits, validateDecodeLimits, type DecodeLimits } from './reader.js';
-import { decodeFast, decodeFastMany, encodeFast, encodeFastCopy, encodeFastMany } from './codec.js';
-import { Writer } from './writer.js';
+import { BinaryCodecError, decodeFast, encodeFast, encodeFastCopy } from './codec.js';
 
-export { BinaryCodecError, type DecodeLimits, defaultDecodeLimits };
-export type CollectionMode = 'tuples' | 'columns';
+export { BinaryCodecError };
+export interface EncodeLimits {
+  maxBytes: number;
+  maxDepth: number;
+  maxCollectionLength: number;
+  maxStringBytes: number;
+  maxFields: number;
+}
+const MAX_STRING_BYTES = 0xffff;
+
+export const defaultEncodeLimits: EncodeLimits = {
+  maxBytes: 64 * 1024 * 1024,
+  maxDepth: 128,
+  maxCollectionLength: 1_000_000,
+  maxStringBytes: MAX_STRING_BYTES,
+  maxFields: 4096,
+};
+const ENCODE_LIMIT_NAMES: readonly (keyof EncodeLimits)[] = [
+  'maxBytes', 'maxDepth', 'maxCollectionLength', 'maxStringBytes', 'maxFields',
+];
+function validateEncodeLimits(limits: EncodeLimits): void {
+  for (const name of ENCODE_LIMIT_NAMES) {
+    const value = limits[name];
+    if (!Number.isSafeInteger(value) || value < 0 || (name === 'maxStringBytes' && value > MAX_STRING_BYTES)) {
+      throw new BinaryCodecError(`Invalid ${name} limit`);
+    }
+  }
+}
+function resolveEncodeLimits(limits: Partial<EncodeLimits>): EncodeLimits {
+  const resolved: EncodeLimits = { ...defaultEncodeLimits, ...limits };
+  validateEncodeLimits(resolved);
+  return resolved;
+}
 export interface EncodeOptions<T extends object> {
   omitFieldNames?: boolean;
+  limits?: Partial<EncodeLimits>;
 }
-export interface EncodeManyOptions<T extends object> extends EncodeOptions<T> { mode?: CollectionMode; }
 
-function validateEncodeOptions(options?: EncodeOptions<object>): void {
+function validateEncodeOptions(options?: EncodeOptions<object>): EncodeLimits | null {
   if (options?.omitFieldNames === true) {
     throw new BinaryCodecError('omitFieldNames is not supported by the field-header format');
   }
-}
-
-function validateManyOptions(options?: EncodeManyOptions<object>): void {
-  validateEncodeOptions(options);
-  if (options?.mode !== undefined && options.mode !== 'tuples' && options.mode !== 'columns') {
-    throw new BinaryCodecError(`Unknown collection mode: ${String(options.mode)}`);
-  }
+  return options?.limits !== undefined ? resolveEncodeLimits(options.limits) : null;
 }
 
 const T_BOOL = 1;
@@ -48,11 +70,8 @@ function typesHavePayload(types: readonly number[]): boolean {
   return false;
 }
 
-function applyDecodeLimits(input: ArrayBuffer | Uint8Array, limits: Partial<DecodeLimits>, many: boolean): void {
-  const u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
-  const l: DecodeLimits = { ...defaultDecodeLimits, ...limits };
-  validateDecodeLimits(l);
-  if (u8.byteLength > l.maxBytes) throw new BinaryCodecError('Input exceeds maxBytes');
+function applyEncodeLimits(u8: Uint8Array, l: EncodeLimits, isArray: boolean): void {
+  if (u8.byteLength > l.maxBytes) throw new BinaryCodecError('Encoded value exceeds maxBytes');
   const len = u8.byteLength;
   let pos = 0;
 
@@ -249,75 +268,35 @@ function applyDecodeLimits(input: ArrayBuffer | Uint8Array, limits: Partial<Deco
     throw new BinaryCodecError(`Unknown array kind: ${kind}`);
   }
 
-  if (many && len >= 2 && u8[0] === 0 && u8[1] === 0xfe) {
+  if (isArray) {
+    if (len < 2 || u8[0] !== 0 || u8[1] !== 0xfe) throw new BinaryCodecError('Invalid array frame');
     pos = 2;
     scanArray(0);
-  } else if (many) {
-    const types = scanHeader();
-    const count = readCount();
-    for (let r = 0; r < count; r++) {
-      for (const type of types) scanValue(type, 1);
-    }
   } else {
     scanObject(0);
   }
   if (pos !== len) throw new BinaryCodecError('Unexpected trailing bytes');
 }
 
-function asRecord(value: object): Record<string, unknown> {
-  return value as Record<string, unknown>;
+function asRecord(value: object): Record<string, unknown> | readonly unknown[] {
+  return value as Record<string, unknown> | readonly unknown[];
 }
 
-/** Encodes a single object into a caller-owned Writer and returns a zero-copy view. */
-export function encodeTo<T extends object>(value: T, writer: Writer, options?: EncodeOptions<T>): Uint8Array {
-  validateEncodeOptions(options);
-  writer.bytes(encodeFast(asRecord(value)));
-  return writer.writtenBytes();
-}
-
-/** Encodes a single object with the field-header format into an independent Uint8Array view. */
+/** Encodes a single object or root array with the field-header format into an independent Uint8Array view. */
 export function encode<T extends object>(value: T, options?: EncodeOptions<T>): Uint8Array {
-  validateEncodeOptions(options);
-  return encodeFastCopy(asRecord(value));
+  const limits = validateEncodeOptions(options);
+  if (limits === null) return encodeFastCopy(asRecord(value));
+  const bytes = encodeFast(asRecord(value));
+  applyEncodeLimits(bytes, limits, Array.isArray(value));
+  return bytes.slice();
 }
 
-/** Decodes a single object from the field-header format. */
+/** Decodes a single object or root array from the field-header format. */
 export function decode<T extends object = Record<string, unknown>>(
   input: ArrayBuffer | Uint8Array,
-  options?: { limits?: Partial<DecodeLimits> },
 ): T {
-  if (options?.limits !== undefined) applyDecodeLimits(input, options.limits, false);
-  return decodeFast(input) as T;
+  return decodeFast<T>(input);
 }
 
-/** Encodes a collection into a caller-owned Writer and returns a zero-copy view. */
-export function encodeManyTo<T extends object>(
-  values: readonly T[],
-  writer: Writer,
-  options?: EncodeManyOptions<T>,
-): Uint8Array {
-  validateManyOptions(options);
-  writer.bytes(encodeFastMany(values as readonly Record<string, unknown>[]));
-  return writer.writtenBytes();
-}
-
-/** Encodes a collection with the field-header format into an exact-sized ArrayBuffer. */
-export function encodeMany<T extends object>(values: readonly T[], options?: EncodeManyOptions<T>): ArrayBuffer {
-  validateManyOptions(options);
-  const copy = encodeFastMany(values as readonly Record<string, unknown>[]).slice();
-  return copy.buffer as ArrayBuffer;
-}
-
-/** Decodes a collection from the field-header format. */
-export function decodeMany<T extends object = Record<string, unknown>>(
-  input: ArrayBuffer | Uint8Array,
-  options: { limits?: Partial<DecodeLimits> } = {},
-): T[] {
-  if (options.limits !== undefined) applyDecodeLimits(input, options.limits, true);
-  return decodeFastMany(input) as T[];
-}
-
-// Low-level primitives are public for protocol-specific encoders and benchmarks.
-export { Writer } from './writer.js';
-export { Reader } from './reader.js';
-export { encodeFast, decodeFast, encodeFastMany, decodeFastMany } from './codec.js';
+// Low-level fast paths are public for benchmarks and advanced callers.
+export { encodeFast, decodeFast } from './codec.js';
