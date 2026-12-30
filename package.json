@@ -5,14 +5,11 @@
   "description": "Dependency-free, self-describing binary format for JavaScript objects and collections.",
   "license": "MIT",
   "keywords": [
-    "binary",
-    "serialization",
-    "codec",
+    "encoding",
+    "decoding",
     "self-describing",
-    "objects",
-    "collections",
-    "bigint",
-    "typed arrays"
+    "unified",
+    "JSON-alternative"
   ],
   "author": "Oleksii Shepel <oleksii.shepel@outlook.com>",
   "homepage": "https://github.com/epikodelabs/jeronimo#readme",
