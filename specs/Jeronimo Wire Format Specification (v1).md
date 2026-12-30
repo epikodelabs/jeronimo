@@ -1,6 +1,6 @@
 # Jeronimo Wire Format Specification (v1)
 
-*@epikodelabs/jeronimo · package version 1.0.3 · derived from the reference implementation (`src/codec.ts`, `src/index.ts`) and the v1 compatibility fixtures (`tests/compatibility.spec.ts`)*
+*@epikodelabs/jeronimo · package version 1.0.4 · derived from the reference implementation (`src/codec.ts`, `src/index.ts`) and the v1 compatibility fixtures (`tests/compatibility.spec.ts`)*
 
 ## 1. Overview
 
