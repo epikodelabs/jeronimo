@@ -113,7 +113,7 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Publish to npm
+    name: Stage release on npm
     needs: verify
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -164,10 +164,10 @@ jobs:
             echo "already_published=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish to npm
+      - name: Stage release on npm
         if: steps.registry.outputs.already_published != 'true'
         env:
           NPM_TAG: ${{ needs.verify.outputs.npm_tag }}
         run: |
           TARBALL=$(ls dist/release/*.tgz)
-          npm publish "$TARBALL" --access public --tag "$NPM_TAG" --provenance
+          npm stage publish "$TARBALL" --access public --tag "$NPM_TAG" --provenance
