@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/epikodelabs/jargon/main/LOGO.png" alt="Jargon. Self-Describing Binary Format" width="380">
+  <img src="https://raw.githubusercontent.com/epikodelabs/jeronimo/main/LOGO.jpeg" alt="Jeronimo. Self-Describing Binary Format" width="380">
 </p>
 
 <p align="center">
@@ -7,22 +7,22 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@epikodelabs/jargon">
-    <img src="https://img.shields.io/npm/v/@epikodelabs%2Fjargon.svg?style=flat-square&color=0ea5e9" alt="npm version">
+  <a href="https://www.npmjs.com/package/@epikodelabs/jeronimo">
+    <img src="https://img.shields.io/npm/v/@epikodelabs%2Fjeronimo.svg?style=flat-square&color=0ea5e9" alt="npm version">
   </a>
-  <a href="https://www.npmjs.com/package/@epikodelabs/jargon">
-    <img src="https://img.shields.io/npm/dt/@epikodelabs%2Fjargon.svg?style=flat-square&color=0ea5e9" alt="npm downloads">
+  <a href="https://www.npmjs.com/package/@epikodelabs/jeronimo">
+    <img src="https://img.shields.io/npm/dt/@epikodelabs%2Fjeronimo.svg?style=flat-square&color=0ea5e9" alt="npm downloads">
   </a>
 </p>
 
-# Jargon
+# Jeronimo
 
-Jargon encodes JavaScript objects and arrays into compact binary frames. Every frame carries its own field names and value types — no schema, registry, or shared configuration needed. It has no runtime dependencies and supports richer values than JSON, including `BigInt`, `Date`, `Map`, `Set`, symbols, `null`, `undefined`, and typed arrays.
+Jeronimo encodes JavaScript objects and arrays into compact binary frames. Every frame carries its own field names and value types — no schema, registry, or shared configuration needed. It has no runtime dependencies and supports richer values than JSON, including `BigInt`, `Date`, `Map`, `Set`, symbols, `null`, `undefined`, and typed arrays.
 
 ## Installation
 
 ```sh
-npm install @epikodelabs/jargon
+npm install @epikodelabs/jeronimo
 ```
 
 Requires a modern ESM runtime (Node.js 18+ or a current browser).
@@ -30,7 +30,7 @@ Requires a modern ESM runtime (Node.js 18+ or a current browser).
 ## Quick start
 
 ```ts
-import { encode, decode } from '@epikodelabs/jargon';
+import { encode, decode } from '@epikodelabs/jeronimo';
 
 type User = { id: number; name: string; active: boolean };
 
@@ -62,7 +62,7 @@ const restored = decode<typeof payload>(encode(payload));
 | `encode(value, options?)` | `Uint8Array` | Encode a single object or root array |
 | `decode<T>(input)` | `T` | Decode a single object or root array |
 
-`decode` accepts `Uint8Array` or `ArrayBuffer`. `encode` accepts a plain object or root array; `decode` returns the matching value. `omitFieldNames` is rejected. `options.limits` enforces `EncodeLimits` during encoding. See [specs/Jargon Wire Format Specification (v1).md](<specs/Jargon Wire Format Specification (v1).md>) for the wire format.
+`decode` accepts `Uint8Array` or `ArrayBuffer`. `encode` accepts a plain object or root array; `decode` returns the matching value. `omitFieldNames` is rejected. `options.limits` enforces `EncodeLimits` during encoding. See [specs/Jeronimo Wire Format Specification (v1).md](<specs/Jeronimo Wire Format Specification (v1).md>) for the wire format.
 
 ## Supported values and round-trip guarantees
 
@@ -89,15 +89,15 @@ Not supported or lossy:
 
 ## Cloning objects
 
-**Round trip** (`Jargon` = encode + decode, `JSON` = `JSON.stringify` + `JSON.parse`, `Structured Clone` = `structuredClone(value)`):
+**Round trip** (`Jeronimo` = encode + decode, `JSON` = `JSON.stringify` + `JSON.parse`, `Structured Clone` = `structuredClone(value)`):
 
 | Format | 6 fields round trips/s | 30 fields round trips/s |
 | --- | ---: | ---: |
-| Jargon | 2,059,591 | 298,312 |
+| Jeronimo | 2,059,591 | 298,312 |
 | JSON | 665,572 | 128,419 |
 | Structured Clone | 323,081 | 102,260 |
 
-`decode(encode(value))` returns an independent deep clone of any supported object or array, so Jargon can be used for deep cloning as well as serialization:
+`decode(encode(value))` returns an independent deep clone of any supported object or array, so Jeronimo can be used for deep cloning as well as serialization:
 
 ```ts
 const clone = decode<typeof value>(encode(value));
@@ -115,7 +115,7 @@ Measured with [scripts/bench-formats.mjs](scripts/bench-formats.mjs) (`npm run b
 
 | Codec | 6 fields encode ops/s | 6 fields decode ops/s | 6-field bytes | 30 fields encode ops/s | 30 fields decode ops/s | 30-field bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Jargon | 2,784,998 | 13,623,978 | 49 | 373,274 | 2,427,184 | 284 |
+| Jeronimo | 2,784,998 | 13,623,978 | 49 | 373,274 | 2,427,184 | 284 |
 | MessagePack | 315,550 | 819,090 | 37 | 96,134 | 120,785 | 220 |
 | CBOR | 1,292,546 | 949,728 | 39 | 129,514 | 143,000 | 226 |
 | BSON | 722,369 | 1,006,914 | 56 | 143,156 | 169,687 | 309 |
@@ -123,7 +123,7 @@ Measured with [scripts/bench-formats.mjs](scripts/bench-formats.mjs) (`npm run b
 | Amazon Ion (binary) | 16,797 | 155,010 | 58 | 4,556 | 46,567 | 270 |
 | JSON | 1,767,409 | 1,275,510 | 63 | 227,645 | 360,933 | 346 |
 
-Among the schema-less, non-native JavaScript codecs measured here, Jargon is fastest for encode, decode, and round trip at both 6 and 30 fields. For the full 40-workload Jargon-vs-JSON suite, run `npm run bench`. Jargon and JSON differ semantically for values such as `-0`, `NaN`, `Infinity`, typed arrays, or unsupported types; benchmark fixtures use compatible values.
+Among the schema-less, non-native JavaScript codecs measured here, Jeronimo is fastest for encode, decode, and round trip at both 6 and 30 fields. For the full 40-workload Jeronimo-vs-JSON suite, run `npm run bench`. Jeronimo and JSON differ semantically for values such as `-0`, `NaN`, `Infinity`, typed arrays, or unsupported types; benchmark fixtures use compatible values.
 
 ## Encode limits and safety
 

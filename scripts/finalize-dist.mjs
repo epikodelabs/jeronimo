@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = path.join(root, 'dist', 'jargon');
+const outDir = path.join(root, 'dist', 'jeronimo');
 
 const source = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 
@@ -53,4 +53,4 @@ await fs.writeFile(
 await fs.copyFile(path.join(root, 'README.md'), path.join(outDir, 'README.md'));
 await fs.copyFile(path.join(root, 'LICENSE'), path.join(outDir, 'LICENSE'));
 
-console.log('Finalized dist/jargon.');
+console.log('Finalized dist/jeronimo.');

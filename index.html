@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jargon — Self-Describing Binary Format</title>
+  <title>Jeronimo — Self-Describing Binary Format</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -187,7 +187,7 @@
       border-radius: 8px;
       padding: 10px 12px;
     }
-    .stat-card.win-jargon {
+    .stat-card.win-jeronimo {
       background: var(--win-bg);
       border-color: var(--ok);
     }
@@ -195,13 +195,13 @@
       background: var(--lose-win-bg);
       border-color: var(--err);
     }
-    tr.row-win-jargon td:first-child {
+    tr.row-win-jeronimo td:first-child {
       box-shadow: inset 3px 0 0 var(--ok);
     }
     tr.row-win-json td:first-child {
       box-shadow: inset 3px 0 0 var(--err);
     }
-    td.cell-win-jargon {
+    td.cell-win-jeronimo {
       background: var(--win-bg);
       color: var(--ok);
       font-weight: 700;
@@ -219,7 +219,7 @@
       font-weight: 700;
       letter-spacing: 0.02em;
     }
-    .winner-tag.jargon {
+    .winner-tag.jeronimo {
       background: var(--win-bg);
       color: var(--ok);
       border: 1px solid var(--ok);
@@ -289,8 +289,8 @@
 <body>
   <main>
     <header>
-      <img src="/LOGO.png" alt="Jargon — Self-Describing Binary Format">
-      <p>Dependency-free, self-describing binary format for JavaScript objects and collections. Running v1.0.3 directly from <code>/dist/jargon/index.js</code>.</p>
+      <img src="/LOGO.jpeg" alt="Jeronimo — Self-Describing Binary Format">
+      <p>Dependency-free, self-describing binary format for JavaScript objects and collections. Running v1.0.3 directly from <code>/dist/jeronimo/index.js</code>.</p>
     </header>
 
     <section>
@@ -306,7 +306,7 @@
 }</textarea>
         </div>
         <div>
-          <label for="hex-input">Encoded Jargon frame (hex)</label>
+          <label for="hex-input">Encoded Jeronimo frame (hex)</label>
           <textarea id="hex-input" spellcheck="false"></textarea>
         </div>
       </div>
@@ -320,7 +320,7 @@
     <section>
       <h2>Benchmarks</h2>
       <p class="meta" style="margin: 0 0 12px;">
-        Runs the repository's 40-workload Jargon vs JSON benchmark suite in your browser. Highlighted cells mark the winner (higher throughput, smaller byte size).
+        Runs the repository's 40-workload Jeronimo vs JSON benchmark suite in your browser. Highlighted cells mark the winner (higher throughput, smaller byte size).
       </p>
       <div class="bench-controls">
         <button id="bench-run-btn" type="button">Run Benchmarks</button>
@@ -400,7 +400,7 @@
   </main>
 
   <script type="module">
-    import { encode, decode, defaultEncodeLimits } from './dist/jargon/index.js';
+    import { encode, decode, defaultEncodeLimits } from './dist/jeronimo/index.js';
     import { runCodecBenchmark } from './scripts/bench-codec.mjs';
 
     const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -592,8 +592,8 @@
     const buildWinnerCell = (faster) => {
       const cell = document.createElement('td');
       const tag = document.createElement('span');
-      tag.className = faster ? 'winner-tag jargon' : 'winner-tag json';
-      tag.textContent = faster ? 'Jargon' : 'JSON';
+      tag.className = faster ? 'winner-tag jeronimo' : 'winner-tag json';
+      tag.textContent = faster ? 'Jeronimo' : 'JSON';
       cell.appendChild(tag);
       return cell;
     };
@@ -615,7 +615,7 @@
       const tr = document.createElement('tr');
       const ratio = winRatio(row);
       const faster = ratio >= 1;
-      tr.className = faster ? 'row-win-jargon' : 'row-win-json';
+      tr.className = faster ? 'row-win-jeronimo' : 'row-win-json';
       const pct = Math.max(8, Math.min(100, Math.round((normRatio(ratio) / maxRatio) * 100)));
       const binBatch = row['bin batch/s'];
       const jsonBatch = row['JSON batch/s'];
@@ -628,12 +628,12 @@
         makeCell(row.workload),
         makeNumberCell(row.items),
         buildWinnerCell(faster),
-        makeNumberCell(binBatch, throughputClass(binBatch, jsonBatch, 'cell-win-jargon')),
+        makeNumberCell(binBatch, throughputClass(binBatch, jsonBatch, 'cell-win-jeronimo')),
         makeNumberCell(jsonBatch, throughputClass(jsonBatch, binBatch, 'cell-win-json')),
-        makeNumberCell(binObj, throughputClass(binObj, jsonObj, 'cell-win-jargon')),
+        makeNumberCell(binObj, throughputClass(binObj, jsonObj, 'cell-win-jeronimo')),
         makeNumberCell(jsonObj, throughputClass(jsonObj, binObj, 'cell-win-json')),
         buildSpeedCell(row, faster, pct),
-        makeNumberCell(binBytes, sizeClass(binBytes, jsonBytes, 'cell-win-jargon')),
+        makeNumberCell(binBytes, sizeClass(binBytes, jsonBytes, 'cell-win-jeronimo')),
         makeNumberCell(jsonBytes, sizeClass(jsonBytes, binBytes, 'cell-win-json')),
       );
       return tr;
@@ -671,9 +671,9 @@
         : 1;
 
       benchSummary.append(
-        makeStatCard('Jargon wins', wins + ' / ' + ratios.length + ' workloads', wins >= ratios.length / 2 ? 'win-jargon' : 'win-json'),
-        makeStatCard('Median speedup', medianLabel, medianRatio >= 1 ? 'win-jargon' : 'win-json'),
-        makeStatCard('Avg size vs JSON', Math.round(avgByteRatio * 100) + '%', avgByteRatio <= 1 ? 'win-jargon' : 'win-json'),
+        makeStatCard('Jeronimo wins', wins + ' / ' + ratios.length + ' workloads', wins >= ratios.length / 2 ? 'win-jeronimo' : 'win-json'),
+        makeStatCard('Median speedup', medianLabel, medianRatio >= 1 ? 'win-jeronimo' : 'win-json'),
+        makeStatCard('Avg size vs JSON', Math.round(avgByteRatio * 100) + '%', avgByteRatio <= 1 ? 'win-jeronimo' : 'win-json'),
         makeStatCard('Elapsed', (data.elapsedMs / 1000).toFixed(2) + ' s'),
       );
 

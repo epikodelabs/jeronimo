@@ -18,7 +18,7 @@ concurrency:
 env:
   NODE_VERSION: '22.22.3'
   NPM_VERSION: '12.2.3'
-  PACKAGE_NAME: '@epikodelabs/jargon'
+  PACKAGE_NAME: '@epikodelabs/jeronimo'
 
 jobs:
   verify:
@@ -91,23 +91,23 @@ jobs:
         run: |
           rm -rf dist/release
           mkdir -p dist/release
-          npm pack ./dist/jargon --pack-destination dist/release --json > dist/release/pack.json
+          npm pack ./dist/jeronimo --pack-destination dist/release --json > dist/release/pack.json
           node scripts/prepare-release.mjs
 
       - name: Smoke-test the packed package
         run: |
-          SMOKE_DIR="$RUNNER_TEMP/jargon-smoke"
+          SMOKE_DIR="$RUNNER_TEMP/jeronimo-smoke"
           rm -rf "$SMOKE_DIR"
           mkdir -p "$SMOKE_DIR"
           cd "$SMOKE_DIR"
           npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE/${{ steps.package.outputs.tarball }}" --ignore-scripts --no-audit --no-fund
-          node --input-type=module -e "import { encode, decode } from '@epikodelabs/jargon'; const value = { ok: true, n: 42, s: 'hi' }; const out = decode(encode(value)); if (out.ok !== true || out.n !== 42 || out.s !== 'hi') throw new Error('smoke test failed');"
+          node --input-type=module -e "import { encode, decode } from '@epikodelabs/jeronimo'; const value = { ok: true, n: 42, s: 'hi' }; const out = decode(encode(value)); if (out.ok !== true || out.n !== 42 || out.s !== 'hi') throw new Error('smoke test failed');"
 
       - name: Upload the release artifact
         uses: actions/upload-artifact@v7
         with:
-          name: jargon-release
+          name: jeronimo-release
           path: dist/release/
           if-no-files-found: error
           retention-days: 30
@@ -143,7 +143,7 @@ jobs:
       - name: Download the release artifact
         uses: actions/download-artifact@v8
         with:
-          name: jargon-release
+          name: jeronimo-release
           path: dist/release
 
       - name: Verify the downloaded checksums

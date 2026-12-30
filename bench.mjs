@@ -1,12 +1,12 @@
-// Jargon benchmarks.
-// Usage: npm run bench            (builds dist/jargon, then runs this script)
+// Jeronimo benchmarks.
+// Usage: npm run bench            (builds dist/jeronimo, then runs this script)
 //        node bench.mjs --quick   (fewer timing rounds)
 //        node bench.mjs --cold    (adversarial cold-layout/cache-churn probe)
 
 import { performance } from 'node:perf_hooks';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeFast, encodeFast } from './dist/jargon/index.js';
+import { decodeFast, encodeFast } from './dist/jeronimo/index.js';
 import { runCodecBenchmark } from './scripts/bench-codec.mjs';
 
 export { runCodecBenchmark };
@@ -197,7 +197,7 @@ if (isDirectExecution) {
     console.log(JSON.stringify(results, null, 1));
   } else {
     const data = runCodecBenchmark({ quick: QUICK });
-    console.log('Jargon vs JSON benchmark (warmed up)');
+    console.log('Jeronimo vs JSON benchmark (warmed up)');
     console.log(`Node ${data.nodeVersion} | ${data.platform} ${data.arch} | median of ${data.rounds} alternating rounds | ${data.warmupMs} ms warmup per pair`);
     console.log('Throughput is batches/sec and objects/sec; bytes are UTF-8 payload per object.');
     console.table(data.results);

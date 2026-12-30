@@ -1,4 +1,4 @@
-import { decodeFast, encodeFast } from '../dist/jargon/index.js';
+import { decodeFast, encodeFast } from '../dist/jeronimo/index.js';
 
 const utf8Encoder = new TextEncoder();
 const FIELD_COUNTS = [3, 6, 12, 30];
@@ -39,7 +39,7 @@ function speedupText(binaryOps, jsonOps) {
 }
 
 function jsonRoundTrip(value) {
-  // The benchmark compares Jargon against JSON.parse(JSON.stringify(...)) as the baseline.
+  // The benchmark compares Jeronimo against JSON.parse(JSON.stringify(...)) as the baseline.
   return JSON.parse(JSON.stringify(value)); // NOSONAR: intentional JSON round-trip baseline
 }
 

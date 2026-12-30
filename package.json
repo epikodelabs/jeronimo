@@ -1,5 +1,5 @@
 {
-  "name": "@epikodelabs/jargon",
+  "name": "@epikodelabs/jeronimo",
   "version": "1.0.3",
   "private": true,
   "description": "Dependency-free, self-describing binary format for JavaScript objects and collections.",
@@ -15,10 +15,10 @@
     "typed arrays"
   ],
   "author": "Oleksii Shepel <oleksii.shepel@outlook.com>",
-  "homepage": "https://github.com/epikodelabs/jargon#readme",
+  "homepage": "https://github.com/epikodelabs/jeronimo#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/epikodelabs/jargon.git"
+    "url": "https://github.com/epikodelabs/jeronimo.git"
   },
   "type": "module",
   "sideEffects": false,
@@ -45,8 +45,8 @@
     "bench:formats:quick": "npm run build && node scripts/bench-formats.mjs --quick",
     "bench:quick": "npm run build && node bench.mjs --quick",
     "bench:cold": "npm run build && node bench.mjs --cold",
-    "pack:check": "npm pack ./dist/jargon --dry-run",
-    "publish:package": "npm publish ./dist/jargon --access public"
+    "pack:check": "npm pack ./dist/jeronimo --dry-run",
+    "publish:package": "npm publish ./dist/jeronimo --access public"
   },
   "devDependencies": {
     "@epikodelabs/testify": "^1.0.62",

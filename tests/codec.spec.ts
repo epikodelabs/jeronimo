@@ -118,7 +118,7 @@ describe('field-header encoder', () => {
   it('round-trips null, undefined, BigInt, and symbol values on warm paths', () => {
     const local = Symbol('local');
     const noDescription = Symbol();
-    const globalSym = Symbol.for('jargon.global');
+    const globalSym = Symbol.for('jeronimo.global');
     const wellKnown = Symbol.iterator;
     const payload = {
       nil: null,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { encode as jargonEncode, decode as jargonDecode } from '../dist/jargon/index.js';
+import { encode as jeronimoEncode, decode as jeronimoDecode } from '../dist/jeronimo/index.js';
 import { encode as msgpackEncode, decode as msgpackDecode } from '@msgpack/msgpack';
 import { encode as cborEncode, decode as cborDecode } from 'cbor-x';
 import { serialize as bsonEncode, deserialize as bsonDecode } from 'bson';
@@ -74,7 +74,7 @@ function ionDecode(bytes) {
 }
 
 const formats = [
-  { name: 'Jargon', encode: jargonEncode, decode: jargonDecode },
+  { name: 'Jeronimo', encode: jeronimoEncode, decode: jeronimoDecode },
   { name: 'MessagePack', encode: msgpackEncode, decode: msgpackDecode },
   { name: 'CBOR', encode: cborEncode, decode: cborDecode },
   { name: 'BSON', encode: bsonEncode, decode: bsonDecode },

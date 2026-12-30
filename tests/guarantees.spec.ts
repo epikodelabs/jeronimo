@@ -82,7 +82,7 @@ describe('supported value round-trip guarantees', () => {
   });
 
   it('preserves global/well-known symbol identity and local descriptions', () => {
-    const global = Symbol.for('jargon.global');
+    const global = Symbol.for('jeronimo.global');
     const emptyGlobal = Symbol.for('');
     const local = Symbol('local');
     const localEmpty = Symbol('');

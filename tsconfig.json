@@ -3,7 +3,7 @@
     "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
     "declaration": true,
     "strict": true, "noUncheckedIndexedAccess": true, "exactOptionalPropertyTypes": true,
-    "outDir": "dist/jargon", "rootDir": "src", "skipLibCheck": true, "types": ["jasmine"]
+    "outDir": "dist/jeronimo", "rootDir": "src", "skipLibCheck": true, "types": ["jasmine"]
   },
   "include": ["src/**/*.ts"]
 }

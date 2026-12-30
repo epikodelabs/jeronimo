@@ -1,10 +1,10 @@
-# Jargon Wire Format Specification (v1)
+# Jeronimo Wire Format Specification (v1)
 
-*@epikodelabs/jargon · package version 1.0.3 · derived from the reference implementation (`src/codec.ts`, `src/index.ts`) and the v1 compatibility fixtures (`tests/compatibility.spec.ts`)*
+*@epikodelabs/jeronimo · package version 1.0.3 · derived from the reference implementation (`src/codec.ts`, `src/index.ts`) and the v1 compatibility fixtures (`tests/compatibility.spec.ts`)*
 
 ## 1. Overview
 
-Jargon is a self-describing binary format for JavaScript objects and arrays. Every frame carries its own field names and value types, so a decoder needs no schema, registry, or out-of-band configuration. The format has no version byte, no magic number, no length prefix, and no checksum. A frame is valid if and only if it parses completely under the grammar below and consumes every input byte.
+Jeronimo is a self-describing binary format for JavaScript objects and arrays. Every frame carries its own field names and value types, so a decoder needs no schema, registry, or out-of-band configuration. The format has no version byte, no magic number, no length prefix, and no checksum. A frame is valid if and only if it parses completely under the grammar below and consumes every input byte.
 
 This document specifies the **wire format** only.
 

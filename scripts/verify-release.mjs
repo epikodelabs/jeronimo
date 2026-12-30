@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const packageName = '@epikodelabs/jargon';
+const packageName = '@epikodelabs/jeronimo';
 const semverPattern =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -36,7 +36,7 @@ if (!semverPattern.test(version)) {
 }
 
 if (rootManifest.private !== true) {
-  fail('The root package.json must set "private": true so releases publish only dist/jargon.');
+  fail('The root package.json must set "private": true so releases publish only dist/jeronimo.');
 }
 
 for (const lockVersion of [lockfile.version, lockfile.packages?.['']?.version].filter(Boolean)) {
@@ -47,7 +47,7 @@ for (const lockVersion of [lockfile.version, lockfile.packages?.['']?.version].f
   }
 }
 
-const expectedRepository = `https://github.com/${process.env.GITHUB_REPOSITORY ?? 'epikodelabs/jargon'}`;
+const expectedRepository = `https://github.com/${process.env.GITHUB_REPOSITORY ?? 'epikodelabs/jeronimo'}`;
 const declaredRepository = rootManifest.repository?.url
   ?.replace(/\.git$/, '')
   .replace(/\/+$/, '');
@@ -65,24 +65,24 @@ if (declaredRepository !== expectedRepository) {
 if (checkDist) {
   let distManifest;
   try {
-    distManifest = await readJson(path.join(root, 'dist', 'jargon', 'package.json'));
+    distManifest = await readJson(path.join(root, 'dist', 'jeronimo', 'package.json'));
   } catch (error) {
-    fail(`Cannot read dist/jargon/package.json (${error.message}). Run npm run build first.`);
+    fail(`Cannot read dist/jeronimo/package.json (${error.message}). Run npm run build first.`);
   }
 
   if (distManifest !== undefined) {
     if (distManifest.name !== packageName) {
-      fail(`dist/jargon/package.json is named "${distManifest.name}", expected "${packageName}".`);
+      fail(`dist/jeronimo/package.json is named "${distManifest.name}", expected "${packageName}".`);
     }
     if (distManifest.version !== version) {
-      fail(`dist/jargon/package.json has version "${distManifest.version}", expected "${version}".`);
+      fail(`dist/jeronimo/package.json has version "${distManifest.version}", expected "${version}".`);
     }
     if (distManifest.private === true) {
-      fail('dist/jargon/package.json must not be private.');
+      fail('dist/jeronimo/package.json must not be private.');
     }
     for (const file of ['index.js', 'index.d.ts', 'README.md', 'LICENSE']) {
       if (!Array.isArray(distManifest.files) || !distManifest.files.includes(file)) {
-        fail(`dist/jargon/package.json files must include "${file}".`);
+        fail(`dist/jeronimo/package.json files must include "${file}".`);
       }
     }
   }

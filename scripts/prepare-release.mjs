@@ -6,10 +6,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const distDir = path.join(root, 'dist', 'jargon');
+const distDir = path.join(root, 'dist', 'jeronimo');
 const releaseDir = path.join(root, 'dist', 'release');
 const packPath = path.join(releaseDir, 'pack.json');
-const packageName = '@epikodelabs/jargon';
+const packageName = '@epikodelabs/jeronimo';
 const errors = [];
 
 async function readJson(file) {
@@ -25,7 +25,7 @@ try {
   packOutput = await readJson(packPath);
 } catch (error) {
   console.error(
-    `error: cannot read ${path.relative(root, packPath)} (${error.message}). Run "npm pack ./dist/jargon --pack-destination dist/release --json > dist/release/pack.json" first.`,
+    `error: cannot read ${path.relative(root, packPath)} (${error.message}). Run "npm pack ./dist/jeronimo --pack-destination dist/release --json > dist/release/pack.json" first.`,
   );
   process.exit(1);
 }
@@ -40,14 +40,14 @@ const distManifest = await readJson(path.join(distDir, 'package.json'));
 const expectedVersion = process.env.RELEASE_VERSION || distManifest.version;
 
 if (distManifest.name !== packageName) {
-  fail(`dist/jargon/package.json is named "${distManifest.name}", expected "${packageName}".`);
+  fail(`dist/jeronimo/package.json is named "${distManifest.name}", expected "${packageName}".`);
 }
 if (distManifest.private === true) {
-  fail('dist/jargon/package.json is private; a private package cannot be published to npm.');
+  fail('dist/jeronimo/package.json is private; a private package cannot be published to npm.');
 }
 if (distManifest.version !== expectedVersion) {
   fail(
-    `dist/jargon/package.json has version "${distManifest.version}", expected "${expectedVersion}". Rebuild after updating the version.`,
+    `dist/jeronimo/package.json has version "${distManifest.version}", expected "${expectedVersion}". Rebuild after updating the version.`,
   );
 }
 if (entry.name !== distManifest.name) {

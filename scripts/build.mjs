@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { rollup } from 'rollup';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const distDir = path.join(root, 'dist', 'jargon');
+const distDir = path.join(root, 'dist', 'jeronimo');
 
 const DECLARATION_ORDER = ['codec.d.ts', 'index.d.ts'];
 
@@ -22,7 +22,7 @@ function cleanDeclaration(text) {
 
 await fs.rm(path.join(root, 'dist'), { recursive: true, force: true });
 
-const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'jargon-build-'));
+const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'jeronimo-build-'));
 try {
   const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
   const result = spawnSync(
