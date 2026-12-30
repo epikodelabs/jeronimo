@@ -123,7 +123,9 @@ Measured with [scripts/bench-formats.mjs](scripts/bench-formats.mjs) (`npm run b
 | Amazon Ion (binary) | 16,797 | 155,010 | 58 | 4,556 | 46,567 | 270 |
 | JSON | 1,767,409 | 1,275,510 | 63 | 227,645 | 360,933 | 346 |
 
-Among the schema-less, non-native JavaScript codecs measured here, Jeronimo is fastest for encode, decode, and round trip at both 6 and 30 fields. For the full 40-workload Jeronimo-vs-JSON suite, run `npm run bench`. Jeronimo and JSON differ semantically for values such as `-0`, `NaN`, `Infinity`, typed arrays, or unsupported types; benchmark fixtures use compatible values.
+On Node v22.22.3, among the schema-less, non-native JavaScript codecs measured here, Jeronimo is fastest for encode, decode, and round trip at both 6 and 30 fields. For the full 40-workload Jeronimo-vs-JSON suite, run `npm run bench`. Jeronimo and JSON differ semantically for values such as `-0`, `NaN`, `Infinity`, typed arrays, or unsupported types; benchmark fixtures use compatible values.
+
+> **Note:** These numbers were measured on Node v22.22.3. Node 26 ships optimized JSON encoding, and on that runtime `JSON.stringify` is faster at encoding than Jeronimo — but JSON is still beaten in more cases overall, with Jeronimo winning most workloads on throughput and frame size.
 
 ## Encode limits and safety
 
